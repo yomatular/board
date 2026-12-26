@@ -1,0 +1,374 @@
+
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>เศรษฐวิชญ์ จันทร์ทอง 410 21</title>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: sans-serif;
+      max-width: 560px;
+      margin: 24px auto;
+      padding: 0 16px;
+      background: #EEF2FB;
+      color: #1D1B33;
+    }
+
+    h1 {
+      color: #1800AD;
+      margin-bottom: 4px;
+    }
+
+    #info {
+      color: #5E6472;
+    }
+
+    ul {
+      list-style: none;
+      padding: 0;
+    }
+
+    li {
+      background: #FFF6C7;
+      border-radius: 12px;
+      padding: 12px 14px;
+      margin: 10px 0;
+      box-shadow: 0 1px 3px rgba(0,0,0,.12);
+      overflow-wrap: anywhere;
+    }
+
+    .form {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 12px 0;
+    }
+
+    input, button {
+      font: inherit;
+      padding: 8px 10px;
+      border: 1px solid #C9CFE0;
+      border-radius: 8px;
+    }
+
+    #nameInput {
+      width: 100%;
+    }
+
+    #contentInput {
+      flex: 1;
+      min-width: 180px;
+    }
+
+    #postBtn {
+      background: #1800AD;
+      color: white;
+      border: 0;
+      cursor: pointer;
+    }
+
+    #postBtn:disabled {
+      opacity: .6;
+    }
+
+    li button {
+      margin: 6px 6px 0 0;
+      background: white;
+      cursor: pointer;
+    }
+
+    .time {
+      color: #777;
+      font-size: 12px;
+      margin-top: 8px;
+    }
+
+    .deleteBtn {
+      color: #C62828;
+    }
+
+    .confirmBtn {
+      background: #C62828;
+      color: white;
+    }
+
+    footer {
+      text-align: center;
+      color: #777;
+      font-size: 13px;
+      margin: 30px 0;
+      line-height: 1.8;
+    }
+  </style>
+</head>
+
+<body>
+
+  <h1>Tung board</h1>
+
+  <p>มาแบ่งปันข้อความกับเพื่อน ๆ กัน 💬</p>
+
+  <div class="form">
+
+    <input
+      id="nameInput"
+      type="text"
+      placeholder="ชื่อเล่น"
+      maxlength="30"
+    >
+
+    <input
+      id="contentInput"
+      type="text"
+      placeholder="อยากบอกอะไรเพื่อน ๆ"
+      maxlength="200"
+    >
+
+    <button id="postBtn">โพสต์</button>
+
+  </div>
+
+  <p id="info">กำลังโหลด...</p>
+
+  <ul id="list"></ul>
+
+  <footer>
+    จัดทำโดย [ชื่อ-นามสกุล]<br>
+    ชั้น [ชั้น] เลขที่ [เลขที่]
+  </footer>
+
+  <script>
+
+    // 1. เชื่อมต่อ Supabase
+
+    const SUPABASE_URL =
+      "https://qmnmkzaazjutrugnqqsz.supabase.co";
+
+    const SUPABASE_KEY =
+      "sb_publishable_kSm5DfSs1WW4w1rGIghTGw_7Yu2GjBD";
+
+    const db = supabase.createClient(
+      SUPABASE_URL,
+      SUPABASE_KEY
+    );
+
+    const info = document.querySelector("#info");
+    const list = document.querySelector("#list");
+
+    const nameInput = document.querySelector("#nameInput");
+    const contentInput = document.querySelector("#contentInput");
+    const postBtn = document.querySelector("#postBtn");
+
+    // เก็บ ID ของข้อความที่กำลังรอยืนยันการลบ
+
+    let pendingDelete = null;
+
+    // 2. อ่านข้อความทั้งหมด (READ)
+
+    async function loadMessages() {
+
+      const { data, error } = await db
+        .from("messages")
+        .select("*")
+        .order("created_at", { ascending: false });
+
+      if (error) {
+        info.textContent = "โหลดไม่สำเร็จ: " + error.message;
+        return;
+      }
+
+      info.textContent =
+        "มีทั้งหมด " + data.length + " ข้อความ";
+
+      list.innerHTML = "";
+
+      pendingDelete = null;
+
+      for (const msg of data) {
+
+        const li = document.createElement("li");
+
+        // แสดงชื่อและข้อความ
+
+        const messageText = document.createElement("div");
+
+        messageText.textContent =
+          msg.name + ": " + msg.content;
+
+        li.appendChild(messageText);
+
+        // แสดงวันและเวลา
+
+        const time = document.createElement("div");
+
+        time.className = "time";
+
+        time.textContent = msg.created_at
+          ? "🕒 " + new Date(msg.created_at).toLocaleString("th-TH")
+          : "";
+
+        li.appendChild(time);
+
+        // ปุ่มถูกใจ
+
+        const likeBtn = document.createElement("button");
+
+        likeBtn.textContent = "❤️ " + (msg.likes ?? 0);
+
+        likeBtn.addEventListener("click", function () {
+          likeMessage(msg);
+        });
+
+        li.appendChild(likeBtn);
+
+        // ปุ่มลบ
+
+        const delBtn = document.createElement("button");
+
+        delBtn.className = "deleteBtn";
+        delBtn.textContent = "🗑️ ลบ";
+
+        delBtn.addEventListener("click", function () {
+          deleteMessage(msg.id, delBtn);
+        });
+
+        li.appendChild(delBtn);
+
+        list.appendChild(li);
+
+      }
+    }
+
+    // 3. เพิ่มจำนวนถูกใจ (UPDATE)
+
+    async function likeMessage(msg) {
+
+      const currentLikes = Number(msg.likes) || 0;
+
+      const { error } = await db
+        .from("messages")
+        .update({
+          likes: currentLikes + 1
+        })
+        .eq("id", msg.id);
+
+      if (error) {
+        info.textContent =
+          "กดถูกใจไม่สำเร็จ: " + error.message;
+        return;
+      }
+
+      loadMessages();
+    }
+
+    // 4. ลบข้อความ (DELETE)
+    // ต้องกดปุ่ม 2 ครั้งเพื่อยืนยัน
+
+    async function deleteMessage(id, button) {
+
+      // กดครั้งแรก
+
+      if (pendingDelete !== id) {
+
+        pendingDelete = id;
+
+        button.textContent = "ยืนยันลบอีกครั้ง?";
+        button.className = "confirmBtn";
+
+        info.textContent =
+          "กดปุ่มยืนยันอีกครั้งเพื่อลบข้อความ";
+
+        return;
+      }
+
+      // กดครั้งที่สอง
+
+      button.disabled = true;
+
+      const { error } = await db
+        .from("messages")
+        .delete()
+        .eq("id", id);
+
+      if (error) {
+
+        info.textContent =
+          "ลบไม่สำเร็จ: " + error.message;
+
+        button.disabled = false;
+        pendingDelete = null;
+
+        return;
+      }
+
+      pendingDelete = null;
+
+      info.textContent = "ลบข้อความสำเร็จ!";
+
+      loadMessages();
+    }
+
+    // 5. เพิ่มข้อความใหม่ (CREATE)
+
+    postBtn.addEventListener("click", async function () {
+
+      const name = nameInput.value.trim();
+      const content = contentInput.value.trim();
+
+      // ตรวจสอบว่ากรอกข้อมูลครบหรือไม่
+
+      if (name === "" || content === "") {
+
+        info.textContent =
+          "กรอกชื่อและข้อความให้ครบก่อนนะ";
+
+        return;
+      }
+
+      postBtn.disabled = true;
+      postBtn.textContent = "กำลังโพสต์...";
+
+      const { error } = await db
+        .from("messages")
+        .insert({
+          name: name,
+          content: content
+        });
+
+      if (error) {
+
+        info.textContent =
+          "โพสต์ไม่สำเร็จ: " + error.message;
+
+      } else {
+
+        contentInput.value = "";
+
+        info.textContent =
+          "โพสต์ข้อความสำเร็จ!";
+
+        await loadMessages();
+
+      }
+
+      postBtn.disabled = false;
+      postBtn.textContent = "โพสต์";
+
+    });
+
+    // 6. โหลดข้อความเมื่อเปิดเว็บไซต์
+
+    loadMessages();
+
+  </script>
+
+</body>
+</html>
